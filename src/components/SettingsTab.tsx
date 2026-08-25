@@ -6,7 +6,6 @@ import { exportToMasterExcel } from '../utils/excelExport';
 
 interface SettingsTabProps {
   isSleekTheme: boolean;
-  setIsSleekTheme: (val: boolean) => void;
   userRole: 'admin' | 'floor';
   setUserRole: (role: 'admin' | 'floor') => void;
   currentUser: string;
@@ -28,7 +27,6 @@ interface SettingsTabProps {
 
 export default function SettingsTab({
   isSleekTheme,
-  setIsSleekTheme,
   userRole,
   setUserRole,
   currentUser,
@@ -59,26 +57,6 @@ export default function SettingsTab({
           <p className="text-xs text-slate-400 mb-6 leading-relaxed">Customize theme preferences, client-server options, and role permissions.</p>
 
           <div className="space-y-4">
-            {/* Theme toggle option */}
-            <div className="flex items-center justify-between p-3.5 bg-slate-950/40 rounded-2xl border border-slate-850">
-              <div>
-                <span className="text-xs font-bold block">Theme Visuals Style</span>
-                <span className="text-[10px] text-slate-450">Choose between elegant light and dark templates.</span>
-              </div>
-              <button
-                onClick={() => {
-                  const newVal = !isSleekTheme;
-                  setIsSleekTheme(newVal);
-                  localStorage.setItem('kl_sleek_theme', JSON.stringify(newVal));
-                }}
-                className={`text-xs px-3 py-1.5 rounded-xl font-bold uppercase transition select-none ${
-                  isSleekTheme ? 'bg-slate-800 text-white' : 'bg-slate-105 text-slate-800 border border-slate-200'
-                }`}
-              >
-                {isSleekTheme ? 'Dark (Sleek)' : 'Light (Classic)'}
-              </button>
-            </div>
-
             {/* User Role swap option */}
             <div className="flex items-center justify-between p-3.5 bg-slate-950/40 rounded-2xl border border-slate-850">
               <div>

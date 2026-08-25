@@ -51,6 +51,7 @@ export interface Job {
   comments?: string;
   siteNotes?: string;
   specs: KitchenSpecs;
+  deletedAt?: string; // ISO date string when job was moved to Deleted archive; absent/empty = active
 }
 
 export interface Task {

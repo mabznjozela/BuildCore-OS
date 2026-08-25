@@ -10,7 +10,9 @@ interface WorkflowSectionProps {
   onAddTask: (taskName: string, stage: string) => void;
   onUpdateStatus: (newStatus: JobStatus) => void;
   isSleekTheme?: boolean;
+  hideStageTrack?: boolean;
 }
+
 
 interface Particle {
   id: number;
@@ -37,7 +39,7 @@ const STATUS_STAGES: { status: JobStatus; stage: string }[] = [
   { status: '12 Complete', stage: 'Handover' }
 ];
 
-export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, onUpdateStatus, isSleekTheme = true }: WorkflowSectionProps) {
+export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, onUpdateStatus, hideStageTrack = false }: WorkflowSectionProps) {
   const [newTaskName, setNewTaskName] = useState<string>('');
   const [showAddTaskInput, setShowAddTaskInput] = useState<boolean>(false);
   const [particles, setParticles] = useState<Particle[]>([]);
@@ -177,9 +179,7 @@ export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, o
   }, []);
 
   return (
-    <div id={`workflow-section-${job.id}`} className={`border rounded-2xl p-6 shadow-sm overflow-hidden relative ${
-      isSleekTheme ? 'bg-[#0f1426] border-slate-850 text-white' : 'bg-white border-gray-150 text-slate-850'
-    }`}>
+    <div id={`workflow-section-${job.id}`} className="border rounded-2xl p-6 shadow-sm overflow-hidden relative bg-white border-gray-150 text-slate-850">
       
       {/* Absolute particle renderer */}
       {particles.map((p) => (
@@ -205,65 +205,61 @@ export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, o
       ))}
 
       {/* Step Progress Visualiser (12 Steps Slider / Flow) */}
-      <div className="mb-6 select-none">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-sans font-extrabold uppercase tracking-widest text-gray-400">
-            Project Phase Track (12 Gateways)
-          </h3>
-          <span className="text-xs bg-red-50 text-red-700 font-bold px-3 py-1 rounded-full animate-pulse">
-            Active: {job.status}
-          </span>
-        </div>
+      {!hideStageTrack && (
+        <div className="mb-6 select-none">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-xs font-sans font-extrabold uppercase tracking-widest text-gray-400">
+              Project Phase Track (12 Gateways)
+            </h3>
+            <span className="text-xs bg-red-50 text-red-700 font-bold px-3 py-1 rounded-full animate-pulse">
+              Active: {job.status}
+            </span>
+          </div>
 
-        {/* Responsive grid of 12 stages with progress colors - NO HORIZONTAL SCROLL */}
-        <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pb-4 pt-1 px-1">
-          {STATUS_STAGES.map((step, idx) => {
-            const isCurrent = step.status === job.status;
-            const currentIndex = STATUS_STAGES.findIndex((s) => s.status === job.status);
-            const isCompleted = idx < currentIndex;
+          {/* Responsive grid of 12 stages with progress colors - NO HORIZONTAL SCROLL */}
+          <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pb-4 pt-1 px-1">
+            {STATUS_STAGES.map((step, idx) => {
+              const isCurrent = step.status === job.status;
+              const currentIndex = STATUS_STAGES.findIndex((s) => s.status === job.status);
+              const isCompleted = idx < currentIndex;
 
-            return (
-              <button
-                key={step.status}
-                id={`status-step-btn-${idx}`}
-                onClick={() => onUpdateStatus(step.status)}
-                className={`text-[11px] font-sans font-bold px-3 py-2 rounded-xl transition-all border flex items-center gap-1.5 cursor-pointer leading-tight ${
-                  isCurrent
-                    ? isSleekTheme
-                      ? 'bg-orange-500/25 border-[#ea580c] text-orange-400 ring-2 ring-[#ea580c]/15'
-                      : 'bg-slate-800 border-red-600 text-white ring-4 ring-slate-500/15'
-                    : isCompleted
-                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
-                    : isSleekTheme
-                    ? 'bg-slate-950/40 border-slate-850 text-slate-450 hover:border-slate-750 hover:text-white'
-                    : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
-                }`}
-              >
-                <span className="text-[10px] opacity-75">{idx + 1}</span>
-                <span className="truncate">
-                  {step.status.substring(2)}
-                </span>
-                {isCompleted && <span className="text-emerald-500 ml-auto shrink-0">✓</span>}
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={step.status}
+                  id={`status-step-btn-${idx}`}
+                  onClick={() => onUpdateStatus(step.status)}
+                  className={`text-[11px] font-sans font-bold px-3 py-2 rounded-xl transition-all border flex items-center gap-1.5 cursor-pointer leading-tight ${
+                    isCurrent
+                      ? 'bg-slate-800 border-red-600 text-white ring-4 ring-slate-500/15'
+                      : isCompleted
+                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
+                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                  }`}
+                >
+                  <span className="text-[10px] opacity-75">{idx + 1}</span>
+                  <span className="truncate">
+                    {step.status.substring(2)}
+                  </span>
+                  {isCompleted && <span className="text-emerald-500 ml-auto shrink-0">✓</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Hero Section of Workflow */}
-      <div className={`rounded-2xl p-4 md:p-6 mb-5 border ${
-        isSleekTheme ? 'bg-slate-950/40 border-slate-850' : 'bg-slate-50 border-slate-100'
-      }`}>
+      <div className="rounded-2xl p-4 md:p-6 mb-5 border bg-slate-50 border-slate-100">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-800/10 pb-4 mb-4">
           <div>
             <span className="text-[10px] font-bold uppercase text-slate-400">Current Phase workflow</span>
-            <h4 className={`text-lg font-sans font-extrabold ${isSleekTheme ? 'text-white' : 'text-slate-800'}`}>
+            <h4 className="text-lg font-sans font-extrabold text-slate-800">
               {activeStage} Milestones
             </h4>
           </div>
 
           <div className="text-right">
-            <span className={`text-xs font-bold block sm:inline mr-2 ${isSleekTheme ? 'text-orange-400' : 'text-red-750'}`}>
+            <span className="text-xs font-bold block sm:inline mr-2 text-red-750">
               Progress: {completedCount} of {totalCount} Complete
             </span>
             <span className="text-xs text-slate-450 font-medium">({percentComplete.toFixed(0)}%)</span>
@@ -271,11 +267,9 @@ export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, o
         </div>
 
         {/* Progress Bar */}
-        <div className={`w-full rounded-full h-2 mb-6 relative overflow-hidden ${
-          isSleekTheme ? 'bg-slate-900' : 'bg-slate-250'
-        }`}>
+        <div className="w-full rounded-full h-2 mb-6 relative overflow-hidden bg-slate-250">
           <motion.div
-            className={`h-2 rounded-full ${isSleekTheme ? 'bg-gradient-to-r from-orange-600 to-amber-500' : 'bg-slate-800'}`}
+            className="h-2 rounded-full bg-slate-800"
             initial={{ width: 0 }}
             animate={{ width: `${percentComplete}%` }}
             transition={{ type: 'spring', damping: 15, stiffness: 100 }}
@@ -298,11 +292,7 @@ export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, o
                 whileTap={{ scale: 0.992 }}
                 className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer select-none relative overflow-hidden ${
                   task.complete
-                    ? isSleekTheme
-                      ? 'bg-emerald-950/20 border-emerald-900/20 text-slate-450 line-through decoration-slate-650'
-                      : 'bg-emerald-50/40 border-emerald-100/55 text-slate-500 line-through decoration-slate-350'
-                    : isSleekTheme
-                    ? 'bg-slate-900 hover:bg-slate-850/80 border-slate-800 text-slate-200 font-semibold'
+                    ? 'bg-emerald-50/40 border-emerald-100/55 text-slate-500 line-through decoration-slate-350'
                     : 'bg-white hover:bg-slate-100/50 border-slate-200 text-slate-800 font-semibold'
                 }`}
               >
@@ -312,7 +302,7 @@ export default function WorkflowSection({ job, tasks, onToggleTask, onAddTask, o
                       <CheckSquare className="h-4.5 w-4.5 text-emerald-500" />
                     </motion.div>
                   ) : (
-                    <Square className={`h-4.5 w-4.5 ${isSleekTheme ? 'text-slate-600' : 'text-slate-400'} hover:text-emerald-500 transition-colors`} />
+                    <Square className="h-4.5 w-4.5 text-slate-400 hover:text-emerald-500 transition-colors" />
                   )}
                 </div>
                 <div className="text-xs font-sans text-left leading-relaxed">

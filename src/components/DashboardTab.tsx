@@ -47,6 +47,10 @@ interface DashboardTabProps {
   setIsFloorProjectsExpanded: (val: boolean) => void;
   isFloorTasksExpanded: boolean;
   setIsFloorTasksExpanded: (val: boolean) => void;
+  isArchivedClientsExpanded: boolean;
+  setIsArchivedClientsExpanded: (val: boolean) => void;
+  setStatusFilter: (filter: 'All' | 'Active' | 'Lead' | 'Production' | 'Complete' | 'Archive') => void;
+  setArchiveSubTab: (tab: 'Completed' | 'Deleted') => void;
 }
 
 export default function DashboardTab({
@@ -70,7 +74,11 @@ export default function DashboardTab({
   isFloorProjectsExpanded,
   setIsFloorProjectsExpanded,
   isFloorTasksExpanded,
-  setIsFloorTasksExpanded
+  setIsFloorTasksExpanded,
+  isArchivedClientsExpanded,
+  setIsArchivedClientsExpanded,
+  setStatusFilter,
+  setArchiveSubTab
 }: DashboardTabProps) {
 
   // Dynamic status/metric computations based on active database arrays
@@ -83,6 +91,16 @@ export default function DashboardTab({
   );
 
   const completedJobsCount = jobs.filter((j) => j.status === '12 Complete').length;
+  const archivedCompletedCount = jobs.filter((j) => j.status === '12 Complete' && !j.deletedAt).length;
+  const archivedDeletedCount = jobs.filter((j) => !!j.deletedAt).length;
+  const archivedClientsCount = archivedCompletedCount + archivedDeletedCount;
+
+  const goToArchive = (subTab: 'Completed' | 'Deleted') => {
+    setStatusFilter('Archive');
+    setArchiveSubTab(subTab);
+    setActiveNavTab('jobs');
+    setSelectedJobId(null);
+  };
 
   // Financial statistics
   const totalDeposits = jobs.reduce((sum, j) => sum + (j.depositReceived || 0), 0);
@@ -147,8 +165,8 @@ export default function DashboardTab({
         /* ==========================================
            FLOOR WORKSPACE - PRODUCTION PROTOCOLS
            ========================================== */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pb-10 font-sans">
-          
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 pb-10 font-sans">
+
           {/* BENTO CARD 1: ACTIVE CLIENT PASSPORTS */}
           <div className={`p-8 rounded-[24px] border transition-all duration-300 relative overflow-hidden flex flex-col justify-between ${
             isSleekTheme 
@@ -156,7 +174,7 @@ export default function DashboardTab({
               : 'bg-white border-slate-200 text-slate-800 shadow-md shadow-slate-100 hover:shadow-lg hover:border-slate-300'
           }`}>
             <div className="space-y-6">
-              <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-dashed border-slate-800/20">
+              <div className="flex flex-col items-start gap-3 pb-3 border-b border-dashed border-slate-800/20">
                 <button
                   id="toggle-floor-projects-btn"
                   onClick={() => setIsFloorProjectsExpanded(!isFloorProjectsExpanded)}
@@ -168,7 +186,7 @@ export default function DashboardTab({
                   title={isFloorProjectsExpanded ? "Collapse Active Passports" : "Expand Active Passports"}
                 >
                   <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
-                    Active Client Passports
+                    Clients
                     {isFloorProjectsExpanded ? (
                       <ChevronUp className="h-4 w-4 shrink-0" />
                     ) : (
@@ -267,7 +285,7 @@ export default function DashboardTab({
               : 'bg-white border-slate-200 text-slate-800 shadow-md shadow-slate-100 hover:shadow-lg hover:border-slate-300'
           }`}>
             <div className="space-y-6">
-              <div className="flex items-center justify-between flex-wrap gap-3 pb-3 border-b border-dashed border-slate-800/20">
+              <div className="flex flex-col items-start gap-3 pb-3 border-b border-dashed border-slate-800/20">
                 <button
                   id="toggle-floor-tasks-btn"
                   onClick={() => setIsFloorTasksExpanded(!isFloorTasksExpanded)}
@@ -279,7 +297,7 @@ export default function DashboardTab({
                   title={isFloorTasksExpanded ? "Collapse Active Checklist" : "Expand Active Checklist"}
                 >
                   <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
-                    Active Handshake Checklist
+                    Task List
                     {isFloorTasksExpanded ? (
                       <ChevronUp className="h-4 w-4 shrink-0" />
                     ) : (
@@ -293,7 +311,7 @@ export default function DashboardTab({
                       ? 'border-orange-500/30 bg-orange-500/10 text-orange-400' 
                       : 'border-orange-200 bg-orange-50 text-orange-700'
                   }`}>
-                    {tasks.filter(t => !t.complete && activeJobs.some(j => j.id === t.jobId)).length} Action Milestones
+                    {tasks.filter(t => !t.complete && activeJobs.some(j => j.id === t.jobId)).length} Active Tasks
                   </span>
                 </div>
               </div>
@@ -381,6 +399,96 @@ export default function DashboardTab({
                         </div>
                       ));
                     })()}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* BENTO CARD 3: ARCHIVED CLIENTS */}
+          <div className={`p-8 rounded-[24px] border transition-all duration-300 relative overflow-hidden flex flex-col justify-between ${
+            isSleekTheme
+              ? 'bg-[#0f1426] border-slate-850 text-white shadow-xl shadow-black/20 hover:border-slate-800'
+              : 'bg-white border-slate-200 text-slate-800 shadow-md shadow-slate-100 hover:shadow-lg hover:border-slate-300'
+          }`}>
+            <div className="space-y-6">
+              <div className="flex flex-col items-start gap-3 pb-3 border-b border-dashed border-slate-800/20">
+                <button
+                  id="toggle-archived-clients-btn"
+                  onClick={() => setIsArchivedClientsExpanded(!isArchivedClientsExpanded)}
+                  className={`flex items-center gap-2 text-left cursor-pointer p-2 px-3.5 rounded-xl transition-all duration-200 active:scale-95 focus:outline-none focus:ring-0 border ${
+                    isSleekTheme
+                      ? 'border-orange-500/20 bg-orange-500/5 text-orange-400 hover:bg-orange-500/10'
+                      : 'border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100'
+                  }`}
+                  title={isArchivedClientsExpanded ? "Collapse Archived Clients" : "Expand Archived Clients"}
+                >
+                  <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
+                    Archived Clients
+                    {isArchivedClientsExpanded ? (
+                      <ChevronUp className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    )}
+                  </span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className={`text-[10px] font-mono font-bold px-3 py-1 rounded-full border ${
+                    isSleekTheme
+                      ? 'border-slate-700/50 bg-slate-800/40 text-slate-300'
+                      : 'border-slate-200 bg-slate-100 text-slate-600'
+                  }`}>
+                    {archivedClientsCount} Records
+                  </span>
+                </div>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {isArchivedClientsExpanded && (
+                  <motion.div
+                    key="archived-clients-list"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+                  >
+                    <button
+                      id="archived-clients-completed-btn"
+                      onClick={() => goToArchive('Completed')}
+                      className={`text-left p-5 rounded-xl border transition-all duration-200 cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] flex flex-col justify-between ${
+                        isSleekTheme
+                          ? 'bg-[#151a2d]/65 border-slate-800 hover:border-slate-700 text-slate-100 hover:bg-[#191f37]'
+                          : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-700 hover:bg-white hover:shadow-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-450">Completed</span>
+                        <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                      </div>
+                      <div className={`text-3xl font-black tracking-tight mt-3 ${isSleekTheme ? 'text-white' : 'text-slate-950'}`}>
+                        {archivedCompletedCount}
+                      </div>
+                      <p className="text-[10.5px] text-slate-450 mt-2">Settled &amp; handed-over projects</p>
+                    </button>
+
+                    <button
+                      id="archived-clients-deleted-btn"
+                      onClick={() => goToArchive('Deleted')}
+                      className={`text-left p-5 rounded-xl border transition-all duration-200 cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] flex flex-col justify-between ${
+                        isSleekTheme
+                          ? 'bg-[#151a2d]/65 border-slate-800 hover:border-slate-700 text-slate-100 hover:bg-[#191f37]'
+                          : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-slate-700 hover:bg-white hover:shadow-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-450">Deleted</span>
+                        <AlertTriangle className="h-4 w-4 text-[#dc2626] shrink-0" />
+                      </div>
+                      <div className={`text-3xl font-black tracking-tight mt-3 ${isSleekTheme ? 'text-white' : 'text-slate-950'}`}>
+                        {archivedDeletedCount}
+                      </div>
+                      <p className="text-[10.5px] text-slate-450 mt-2">Soft-deleted, pending erasure</p>
+                    </button>
                   </motion.div>
                 )}
               </AnimatePresence>

@@ -32,7 +32,12 @@ import {
   ArrowRight, 
   Clock,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Archive,
+  Trash2,
+  RotateCcw,
+  XCircle,
+  Lock
 } from 'lucide-react';
 
 const isDemoRecord = (data: any): boolean => {
@@ -140,19 +145,26 @@ export default function App() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [activeNavTab, setActiveNavTab] = useState<'dashboard' | 'jobs' | 'calendar' | 'settings'>('dashboard');
   const [activeTab, setActiveTab] = useState<string>('workflow');
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [activeNavTab, selectedJobId]);
+
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Lead' | 'Production' | 'Complete'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Lead' | 'Production' | 'Complete' | 'Archive'>('All');
+  const [archiveSubTab, setArchiveSubTab] = useState<'Completed' | 'Deleted'>('Completed');
+  const [pendingDeleteJobId, setPendingDeleteJobId] = useState<string | null>(null);
+  const [pendingEraseJobId, setPendingEraseJobId] = useState<string | null>(null);
   const [showAddJobModal, setShowAddJobModal] = useState<boolean>(false);
   const [automationAlert, setAutomationAlert] = useState<string | null>(null);
   const [drilldownType, setDrilldownType] = useState<'jobs' | 'tasks' | null>(null);
   const [showUserGuide, setShowUserGuide] = useState<boolean>(false);
-  const [isSleekTheme, setIsSleekTheme] = useState<boolean>(() => {
-    const saved = localStorage.getItem('kl_sleek_theme');
-    return saved ? JSON.parse(saved) : true;
-  });
+  // Dark mode has been retired — Kitchen Lab now runs in white/light theme only.
+  const isSleekTheme = false;
   const [isSyncingLocal, setIsSyncingLocal] = useState<boolean>(false);
-  const [isFloorProjectsExpanded, setIsFloorProjectsExpanded] = useState<boolean>(true);
+  const [isFloorProjectsExpanded, setIsFloorProjectsExpanded] = useState<boolean>(false);
   const [isFloorTasksExpanded, setIsFloorTasksExpanded] = useState<boolean>(false);
+  const [isArchivedClientsExpanded, setIsArchivedClientsExpanded] = useState<boolean>(false);
 
   const [currentUser, setCurrentUser] = useState<string>(() => {
     return localStorage.getItem('kl_current_user') || 'Admin';
@@ -216,10 +228,6 @@ export default function App() {
     setPasswordInput('');
     setPasswordError(null);
   };
-
-  useEffect(() => {
-    localStorage.setItem('kl_sleek_theme', JSON.stringify(isSleekTheme));
-  }, [isSleekTheme]);
 
   useEffect(() => {
     let isMounted = true;
@@ -542,6 +550,45 @@ export default function App() {
     writeAuditRecord(`Updated passport layout fields on project ${jobId}`);
   };
 
+  // Soft-delete: moves a job into the Archive > Deleted view. Recoverable via handleRestoreJob.
+  const handleDeleteJob = (jobId: string) => {
+    handleUpdateJobState(jobId, { deletedAt: new Date().toISOString() });
+    writeAuditRecord(`Moved project ${jobId} to Deleted archive`);
+    if (selectedJobId === jobId) setSelectedJobId(null);
+    setPendingDeleteJobId(null);
+    triggerAutomationNotification(`Project ${jobId} moved to Deleted archive.`);
+  };
+
+  const handleRestoreJob = (jobId: string) => {
+    setDoc(doc(db, 'jobs', jobId), { deletedAt: '' }, { merge: true });
+    writeAuditRecord(`Restored project ${jobId} from Deleted archive`);
+    triggerAutomationNotification(`Project ${jobId} restored.`);
+  };
+
+  // Hard delete: permanently erases the job and all related records from Firestore.
+  // Irreversible — only reachable from Archive > Deleted after an explicit confirm.
+  const handlePermanentlyEraseJob = async (jobId: string) => {
+    if (selectedJobId === jobId) setSelectedJobId(null);
+
+    await deleteDoc(doc(db, 'jobs', jobId));
+
+    const relatedCollections: Array<{ name: string; items: { id: string; jobId: string }[] }> = [
+      { name: 'tasks', items: tasks },
+      { name: 'financials', items: financials },
+      { name: 'files', items: files },
+      { name: 'notes', items: notes }
+    ];
+    relatedCollections.forEach(({ name, items }) => {
+      items
+        .filter((item) => item.jobId === jobId)
+        .forEach((item) => deleteDoc(doc(db, name, item.id)).catch(() => {}));
+    });
+
+    writeAuditRecord(`Permanently erased project ${jobId} and all related records`);
+    setPendingEraseJobId(null);
+    triggerAutomationNotification(`Project ${jobId} permanently erased.`);
+  };
+
   const handleCreateNewJob = (newJobData: any) => {
     const newJob: Job = {
       ...newJobData,
@@ -589,6 +636,15 @@ export default function App() {
       j.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
       j.status.toLowerCase().includes(searchQuery.toLowerCase());
 
+    // The Archive view has its own Completed / Deleted split and handles
+    // deleted jobs itself — every other filter always excludes deleted jobs.
+    if (statusFilter === 'Archive') {
+      if (archiveSubTab === 'Deleted') return matchesSearch && !!j.deletedAt;
+      return matchesSearch && !j.deletedAt && j.status === '12 Complete';
+    }
+
+    if (j.deletedAt) return false;
+
     if (statusFilter === 'All') return matchesSearch;
     if (statusFilter === 'Active') {
       return matchesSearch && j.status !== '12 Complete' && j.status !== '1 First Contact';
@@ -612,41 +668,105 @@ export default function App() {
   });
 
   if (!isAuthenticated) {
+    const bubbles: { top: string; left: string; size: number; color: string; duration: number; delay: number }[] = [
+      { top: '8%', left: '12%', size: 140, color: 'bg-red-100/60', duration: 10, delay: 0 },
+      { top: '65%', left: '4%', size: 100, color: 'bg-slate-200/50', duration: 9, delay: 1.2 },
+      { top: '15%', left: '80%', size: 160, color: 'bg-orange-100/60', duration: 11, delay: 0.6 },
+      { top: '78%', left: '85%', size: 120, color: 'bg-red-50', duration: 8, delay: 2 },
+      { top: '42%', left: '92%', size: 90, color: 'bg-slate-100/70', duration: 12, delay: 0.3 },
+      { top: '85%', left: '38%', size: 110, color: 'bg-orange-50', duration: 9.5, delay: 1.8 },
+      { top: '5%', left: '45%', size: 80, color: 'bg-red-100/50', duration: 10.5, delay: 2.4 }
+    ];
+
     return (
-      <div className="min-h-screen bg-[#070b13] flex flex-col items-center justify-center p-4 font-sans select-none relative overflow-hidden">
-        <div className="absolute top-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-slate-800/5 blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-slate-800/5 blur-[120px] pointer-events-none" />
-        
-        <motion.div 
-          initial={{ opacity: 0, y: 30 }}
+      <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4 font-sans select-none relative overflow-hidden">
+        <style>{`
+          @keyframes klBadgeK {
+            0%, 100% { color: #94a3b8; text-shadow: none; }
+            6% { color: #94a3b8; text-shadow: none; }
+            10% { color: #ef4444; text-shadow: 0 0 14px rgba(239,68,68,0.95), 0 0 26px rgba(239,68,68,0.6); }
+            16.67% { color: #94a3b8; text-shadow: none; }
+            33.33% { color: #94a3b8; text-shadow: none; }
+            36% { color: #f97316; text-shadow: 0 0 12px rgba(249,115,22,0.85); }
+            44% { color: #3b82f6; text-shadow: 0 0 12px rgba(59,130,246,0.85); }
+            52% { color: #a855f7; text-shadow: 0 0 12px rgba(168,85,247,0.85); }
+            58% { color: #f97316; text-shadow: 0 0 12px rgba(249,115,22,0.85); }
+            66% { color: #3b82f6; text-shadow: 0 0 12px rgba(59,130,246,0.85); }
+            74% { color: #a855f7; text-shadow: 0 0 12px rgba(168,85,247,0.85); }
+            78% { color: #f97316; text-shadow: 0 0 12px rgba(249,115,22,0.85); }
+            81% { color: #3b82f6; text-shadow: 0 0 12px rgba(59,130,246,0.85); }
+            83.33% { color: #a855f7; text-shadow: 0 0 12px rgba(168,85,247,0.85); }
+            92% { color: #94a3b8; text-shadow: none; }
+          }
+          @keyframes klBadgeL {
+            0%, 100% { color: #0f172a; text-shadow: none; }
+            16.67% { color: #0f172a; text-shadow: none; }
+            20% { color: #ffffff; text-shadow: 0 0 14px rgba(255,255,255,0.95), 0 0 26px rgba(255,255,255,0.65); }
+            26% { color: #0f172a; text-shadow: none; }
+            33.33% { color: #0f172a; text-shadow: none; }
+            36% { color: #f97316; text-shadow: 0 0 12px rgba(249,115,22,0.85); }
+            44% { color: #3b82f6; text-shadow: 0 0 12px rgba(59,130,246,0.85); }
+            52% { color: #a855f7; text-shadow: 0 0 12px rgba(168,85,247,0.85); }
+            58% { color: #f97316; text-shadow: 0 0 12px rgba(249,115,22,0.85); }
+            66% { color: #3b82f6; text-shadow: 0 0 12px rgba(59,130,246,0.85); }
+            74% { color: #a855f7; text-shadow: 0 0 12px rgba(168,85,247,0.85); }
+            78% { color: #f97316; text-shadow: 0 0 12px rgba(249,115,22,0.85); }
+            81% { color: #3b82f6; text-shadow: 0 0 12px rgba(59,130,246,0.85); }
+            83.33% { color: #a855f7; text-shadow: 0 0 12px rgba(168,85,247,0.85); }
+            92% { color: #0f172a; text-shadow: none; }
+          }
+          .kl-badge-k { animation: klBadgeK 6s ease-in-out infinite; }
+          .kl-badge-l { animation: klBadgeL 6s ease-in-out infinite; }
+        `}</style>
+
+        {bubbles.map((b, i) => (
+          <motion.div
+            key={i}
+            className={`absolute rounded-full ${b.color} blur-2xl pointer-events-none`}
+            style={{ top: b.top, left: b.left, width: b.size, height: b.size }}
+            animate={{ y: [0, -18, 0], x: [0, 8, 0], scale: [1, 1.1, 1] }}
+            transition={{ duration: b.duration, delay: b.delay, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        ))}
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-lg bg-white rounded-[32px] overflow-hidden shadow-2xl shadow-black/60 relative border border-slate-200 text-slate-800"
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-[400px] bg-white rounded-[28px] overflow-hidden shadow-xl shadow-slate-900/5 relative border border-slate-200/70 text-slate-800"
         >
-          <div className="absolute top-0 right-0 w-36 h-36 bg-[#dc2626] rounded-bl-[100px] pointer-events-none opacity-95" />
-          <div className="absolute bottom-0 left-0 w-36 h-36 bg-[#dc2626] rounded-tr-[100px] pointer-events-none opacity-95" />
-
-          <div className="p-8 sm:p-12 flex flex-col items-center relative z-10">
-            <div className="flex items-center gap-1 mt-6 mb-2 select-none justify-center w-full">
-              <span className="text-[40px] sm:text-[46px] font-extrabold tracking-tight text-slate-500 font-sans leading-none">Kitchen</span>
-              <svg className="w-16 h-8 shrink-0 self-center" viewBox="0 0 100 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M5 20H25L30 12L35 20H40L46 2L52 38L58 15L63 24L68 20H95" stroke="#dc2626" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              <span className="text-[40px] sm:text-[46px] font-black tracking-tight text-black font-sans leading-none">Lab</span>
+          <div className="p-8 sm:p-10 flex flex-col items-center relative z-10">
+            <div className="w-16 h-16 rounded-2xl bg-slate-900 flex items-center justify-center gap-0.5 mb-5 shadow-lg shadow-red-600/30 ring-1 ring-red-600/50">
+              <span className="kl-badge-k text-2xl font-extrabold font-sans leading-none">K</span>
+              <span className="kl-badge-l text-2xl font-extrabold font-sans leading-none">L</span>
             </div>
-            
-            <div className="w-10 h-0.5 bg-[#dc2626] rounded-full mb-8" />
 
-            <div className="text-center mb-8">
-              <h2 className="text-xs font-black text-slate-900 uppercase tracking-widest">MASTER SECURITY PORTAL</h2>
+            <div className="flex items-baseline gap-1.5 mb-1 select-none justify-center w-full">
+              <span className="text-[26px] font-extrabold tracking-tight text-slate-900 font-sans leading-none">Kitchen</span>
+              <span className="text-[26px] font-extrabold tracking-tight text-[#dc2626] font-sans leading-none">Lab</span>
             </div>
+            <p className="text-xs text-slate-400 font-medium mb-4">Sign in to your workspace</p>
+
+            <svg viewBox="0 0 300 32" className="w-full h-6 mb-4" preserveAspectRatio="none">
+              <motion.path
+                d="M0 16 L100 16 L115 4 L130 28 L145 16 L300 16"
+                stroke="#dc2626"
+                strokeWidth="2"
+                fill="none"
+                strokeLinecap="round"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: [0, 1, 1], opacity: [0, 1, 0] }}
+                transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', times: [0, 0.6, 1] }}
+              />
+            </svg>
 
             <form onSubmit={handlePasswordSubmit} className="w-full space-y-4">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-black text-slate-700 uppercase tracking-widest pl-1 block">
-                  Corporate Security PIN
+                <label className="text-[11px] font-bold text-slate-600 pl-0.5 block">
+                  Access PIN
                 </label>
                 <div className="relative">
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
                   <input
                     id="secure-access-password-input"
                     type="password"
@@ -655,18 +775,18 @@ export default function App() {
                       setPasswordInput(e.target.value);
                       if (passwordError) setPasswordError(null);
                     }}
-                    placeholder="••••••••"
-                    className="w-full bg-slate-50 text-slate-950 px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-red-600 focus:outline-none font-mono text-center text-sm tracking-[0.3em] font-extrabold shadow-inner transition-all duration-200"
+                    placeholder="Enter PIN"
+                    className="w-full bg-slate-50 text-slate-900 pl-10 pr-4 py-3.5 rounded-xl border border-slate-200 focus:border-[#dc2626] focus:bg-white focus:outline-none focus:ring-4 focus:ring-red-600/5 font-medium text-sm tracking-[0.15em] transition-all duration-200"
                     autoFocus
                   />
                 </div>
                 {passwordError && (
-                  <motion.p 
+                  <motion.p
                     initial={{ opacity: 0, y: -5 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="text-[11px] text-[#dc2626] font-semibold mt-2 text-center"
+                    className="text-[11px] text-[#dc2626] font-semibold mt-2"
                   >
-                    ⚠️ {passwordError}
+                    {passwordError}
                   </motion.p>
                 )}
               </div>
@@ -674,23 +794,19 @@ export default function App() {
               <button
                 id="unlock-submit-btn"
                 type="submit"
-                className="w-full bg-slate-950 hover:bg-slate-900 active:scale-98 text-white font-black text-xs tracking-widest uppercase py-4 rounded-2xl cursor-pointer transition-all duration-150 shadow-lg shadow-black/15 border border-slate-800"
+                className="w-full bg-[#dc2626] hover:bg-red-700 active:scale-[0.98] text-white font-bold text-sm py-3.5 rounded-xl cursor-pointer transition-all duration-150 shadow-md shadow-red-600/20"
               >
-                🔓 Request Secure Access
+                Unlock Workspace
               </button>
             </form>
 
-            <div className="mt-8 border-t border-slate-100 pt-6 w-full text-center">
-              <span className="text-[9.5px] text-slate-400 font-bold uppercase tracking-widest leading-none">
-                Confidential IP • Kitchen Lab Ltd
+            <div className="mt-8 pt-5 border-t border-slate-100 w-full text-center">
+              <span className="text-[10px] text-slate-350 font-medium">
+                Kitchen Lab Ltd · Private workspace
               </span>
             </div>
           </div>
         </motion.div>
-        
-        <div className="mt-6 flex items-center gap-2 text-slate-500 text-xs font-medium uppercase tracking-wider">
-          <span>🔒 SHA-256 Session Encrypted</span>
-        </div>
       </div>
     );
   }
@@ -801,22 +917,6 @@ export default function App() {
 
             <div className="flex items-center gap-2">
               <button
-                id="theme-toggle-btn"
-                onClick={() => {
-                  const newVal = !isSleekTheme;
-                  setIsSleekTheme(newVal);
-                  localStorage.setItem('kl_sleek_theme', JSON.stringify(newVal));
-                }}
-                className={`text-xs px-2.5 py-1.5 sm:py-2 rounded-xl flex items-center justify-center font-bold transition-all cursor-pointer border ${
-                  isSleekTheme
-                    ? 'bg-slate-900/60 text-slate-300 border-slate-800 hover:bg-slate-900'
-                    : 'bg-slate-105 text-slate-700 border-slate-200 hover:bg-slate-200/50'
-                }`}
-                title="Switch theme"
-              >
-                {isSleekTheme ? '🔳 Light Style' : '🖤 Dark Style'}
-              </button>
-              <button
                 id="top-add-job-btn"
                 onClick={() => setShowAddJobModal(true)}
                 className="bg-[#ea580c] hover:bg-[#ea580c]/90 active:scale-95 transition-all text-xs font-extrabold text-white px-3.5 py-1.5 sm:py-2 rounded-xl flex items-center gap-1.5 cursor-pointer select-none font-sans shadow-md shadow-orange-950/10"
@@ -909,6 +1009,10 @@ export default function App() {
                   setIsFloorProjectsExpanded={setIsFloorProjectsExpanded}
                   isFloorTasksExpanded={isFloorTasksExpanded}
                   setIsFloorTasksExpanded={setIsFloorTasksExpanded}
+                  isArchivedClientsExpanded={isArchivedClientsExpanded}
+                  setIsArchivedClientsExpanded={setIsArchivedClientsExpanded}
+                  setStatusFilter={setStatusFilter}
+                  setArchiveSubTab={setArchiveSubTab}
                 />
               </motion.div>
             )}
@@ -923,50 +1027,82 @@ export default function App() {
               >
                 {!selectedJobId ? (
                   <div className="space-y-6">
-                    <div className={`${isSleekTheme ? 'bg-[#111625] border border-slate-800/80' : 'bg-white border border-gray-150'} rounded-2xl p-5 shadow-xs space-y-4`}>
-                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                        <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto pb-1 select-none">
-                          {([
-                            { key: 'All', label: 'All Jobs' },
-                            { key: 'Active', label: 'Active Workflow' },
-                            { key: 'Lead', label: 'Leads (Gateways 1-4)' },
-                            { key: 'Production', label: 'Production Queue' },
-                            { key: 'Complete', label: 'Settle Complete' }
-                          ] as const).map((chip) => (
+                    {statusFilter === 'Archive' && (
+                      <button
+                        id="back-to-archives-btn"
+                        onClick={() => {
+                          setActiveNavTab('dashboard');
+                          setIsArchivedClientsExpanded(true);
+                        }}
+                        className={`text-xs font-bold px-3 py-1.5 rounded-xl border flex items-center gap-1 transition cursor-pointer select-none ${
+                          isSleekTheme
+                            ? 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        ← Back to Archives
+                      </button>
+                    )}
+                    {statusFilter !== 'Archive' && (
+                      <div className={`${isSleekTheme ? 'bg-[#111625] border border-slate-800/80' : 'bg-white border border-gray-150'} rounded-2xl p-5 shadow-xs space-y-4`}>
+                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                          <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto pb-1 select-none">
+                            {([
+                              { key: 'All', label: 'All Jobs' },
+                              { key: 'Active', label: 'Active Workflow' },
+                              { key: 'Lead', label: 'Leads (Gateways 1-4)' },
+                              { key: 'Production', label: 'Production Queue' },
+                              { key: 'Complete', label: 'Settle Complete' }
+                            ] as const).map((chip) => (
+                              <button
+                                key={chip.key}
+                                id={`filter-job-status-chip-${chip.key}`}
+                                onClick={() => setStatusFilter(chip.key)}
+                                className={`text-[11px] font-bold px-3 py-1.5 rounded-lg shrink-0 cursor-pointer transition border ${
+                                  statusFilter === chip.key
+                                    ? 'bg-[#ea580c] border-[#ea580c] text-white shadow-xs'
+                                    : isSleekTheme
+                                      ? 'bg-slate-900/60 hover:bg-slate-850 text-slate-350 border-slate-800'
+                                      : 'bg-white hover:bg-gray-50 text-gray-500 border-gray-200'
+                                }`}
+                              >
+                                {chip.label}
+                              </button>
+                            ))}
                             <button
-                              key={chip.key}
-                              id={`filter-job-status-chip-${chip.key}`}
-                              onClick={() => setStatusFilter(chip.key)}
-                              className={`text-[11px] font-bold px-3 py-1.5 rounded-lg shrink-0 cursor-pointer transition border ${
-                                statusFilter === chip.key
-                                  ? 'bg-[#ea580c] border-[#ea580c] text-white shadow-xs'
+                              id="filter-job-status-chip-Archive"
+                              onClick={() => setStatusFilter('Archive')}
+                              className={`text-[11px] font-bold px-3 py-1.5 rounded-lg shrink-0 cursor-pointer transition border flex items-center gap-1.5 ${
+                                statusFilter === 'Archive'
+                                  ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
                                   : isSleekTheme
                                     ? 'bg-slate-900/60 hover:bg-slate-850 text-slate-350 border-slate-800'
                                     : 'bg-white hover:bg-gray-50 text-gray-500 border-gray-200'
                               }`}
                             >
-                              {chip.label}
+                              <Archive className="h-3 w-3" />
+                              Archive
                             </button>
-                          ))}
+                          </div>
+                        </div>
+
+                        <div className="relative">
+                          <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+                          <input
+                            id="dashboard-search-input"
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search master projects by client name, suburb / area, or active gate description..."
+                            className={`w-full text-xs font-sans border rounded-xl pl-9 pr-4 py-2.5 outline-none transition-all font-semibold ${
+                              isSleekTheme
+                                ? 'bg-slate-950 border-slate-850 text-white focus:bg-slate-950/90 focus:border-slate-500'
+                                : 'bg-slate-50 hover:bg-slate-100/50 focus:bg-white border-slate-200/80 text-slate-900 focus:border-slate-500'
+                            }`}
+                          />
                         </div>
                       </div>
-
-                      <div className="relative">
-                        <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-                        <input
-                          id="dashboard-search-input"
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search master projects by client name, suburb / area, or active gate description..."
-                          className={`w-full text-xs font-sans border rounded-xl pl-9 pr-4 py-2.5 outline-none transition-all font-semibold ${
-                            isSleekTheme
-                              ? 'bg-slate-950 border-slate-850 text-white focus:bg-slate-950/90 focus:border-slate-500'
-                              : 'bg-slate-50 hover:bg-slate-100/50 focus:bg-white border-slate-200/80 text-slate-900 focus:border-slate-500'
-                          }`}
-                        />
-                      </div>
-                    </div>
+                    )}
 
                     {filteredJobs.length > 0 ? (
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -991,8 +1127,119 @@ export default function App() {
                                 job.health === 'Needs Attention' ? 'bg-amber-500' : 'bg-[#dc2626]'
                               }`} />
 
+                              {statusFilter === 'Archive' ? (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute top-3 right-3 flex items-center gap-1.5 z-10"
+                                >
+                                  {archiveSubTab === 'Deleted' ? (
+                                    pendingEraseJobId === job.id ? (
+                                      <div className={`flex items-center gap-1 rounded-lg border px-2 py-1 ${isSleekTheme ? 'bg-slate-950 border-red-900' : 'bg-white border-red-200'}`}>
+                                        <span className="text-[9.5px] font-bold text-[#dc2626]">Erase forever?</span>
+                                        <button
+                                          id={`confirm-erase-${job.id}`}
+                                          onClick={() => handlePermanentlyEraseJob(job.id)}
+                                          className="text-[9.5px] font-black text-white bg-[#dc2626] hover:bg-red-700 rounded px-1.5 py-0.5"
+                                        >
+                                          Yes
+                                        </button>
+                                        <button
+                                          id={`cancel-erase-${job.id}`}
+                                          onClick={() => setPendingEraseJobId(null)}
+                                          className={`text-[9.5px] font-bold rounded px-1.5 py-0.5 ${isSleekTheme ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}
+                                        >
+                                          No
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <button
+                                          id={`restore-job-${job.id}`}
+                                          title="Restore project"
+                                          onClick={() => handleRestoreJob(job.id)}
+                                          className={`p-1.5 rounded-lg border cursor-pointer transition ${isSleekTheme ? 'bg-slate-900/80 border-slate-800 text-emerald-400 hover:bg-slate-800' : 'bg-white border-gray-200 text-emerald-600 hover:bg-emerald-50'}`}
+                                        >
+                                          <RotateCcw className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                          id={`erase-job-${job.id}`}
+                                          title="Permanently erase project"
+                                          onClick={() => setPendingEraseJobId(job.id)}
+                                          className={`p-1.5 rounded-lg border cursor-pointer transition ${isSleekTheme ? 'bg-slate-900/80 border-slate-800 text-[#dc2626] hover:bg-slate-800' : 'bg-white border-gray-200 text-[#dc2626] hover:bg-red-50'}`}
+                                        >
+                                          <XCircle className="h-3.5 w-3.5" />
+                                        </button>
+                                      </>
+                                    )
+                                  ) : (
+                                    pendingDeleteJobId === job.id ? (
+                                      <div className={`flex items-center gap-1 rounded-lg border px-2 py-1 ${isSleekTheme ? 'bg-slate-950 border-slate-800' : 'bg-white border-gray-200'}`}>
+                                        <span className={`text-[9.5px] font-bold ${isSleekTheme ? 'text-slate-300' : 'text-slate-600'}`}>Move to Deleted?</span>
+                                        <button
+                                          id={`confirm-delete-${job.id}`}
+                                          onClick={() => handleDeleteJob(job.id)}
+                                          className="text-[9.5px] font-black text-white bg-[#dc2626] hover:bg-red-700 rounded px-1.5 py-0.5"
+                                        >
+                                          Yes
+                                        </button>
+                                        <button
+                                          id={`cancel-delete-${job.id}`}
+                                          onClick={() => setPendingDeleteJobId(null)}
+                                          className={`text-[9.5px] font-bold rounded px-1.5 py-0.5 ${isSleekTheme ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}
+                                        >
+                                          No
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        id={`delete-job-${job.id}`}
+                                        title="Move to Deleted"
+                                        onClick={() => setPendingDeleteJobId(job.id)}
+                                        className={`p-1.5 rounded-lg border cursor-pointer transition ${isSleekTheme ? 'bg-slate-900/80 border-slate-800 text-[#dc2626] hover:bg-slate-800' : 'bg-white border-gray-200 text-[#dc2626] hover:bg-red-50'}`}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    )
+                                  )}
+                                </div>
+                              ) : (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute top-3 right-3 z-10"
+                                >
+                                  {pendingDeleteJobId === job.id ? (
+                                    <div className={`flex items-center gap-1 rounded-lg border px-2 py-1 ${isSleekTheme ? 'bg-slate-950 border-slate-800' : 'bg-white border-gray-200'}`}>
+                                      <span className={`text-[9.5px] font-bold ${isSleekTheme ? 'text-slate-300' : 'text-slate-600'}`}>Delete?</span>
+                                      <button
+                                        id={`confirm-delete-${job.id}`}
+                                        onClick={() => handleDeleteJob(job.id)}
+                                        className="text-[9.5px] font-black text-white bg-[#dc2626] hover:bg-red-700 rounded px-1.5 py-0.5"
+                                      >
+                                        Yes
+                                      </button>
+                                      <button
+                                        id={`cancel-delete-${job.id}`}
+                                        onClick={() => setPendingDeleteJobId(null)}
+                                        className={`text-[9.5px] font-bold rounded px-1.5 py-0.5 ${isSleekTheme ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}
+                                      >
+                                        No
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      id={`delete-job-${job.id}`}
+                                      title="Delete project"
+                                      onClick={() => setPendingDeleteJobId(job.id)}
+                                      className={`p-1.5 rounded-lg border opacity-0 group-hover:opacity-100 cursor-pointer transition ${isSleekTheme ? 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-[#dc2626] hover:bg-slate-800' : 'bg-white border-gray-200 text-slate-400 hover:text-[#dc2626] hover:bg-red-50'}`}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
                               <div>
-                                <div className="flex justify-between items-start gap-1 mb-2">
+                                <div className="flex justify-between items-start gap-1 mb-2 pr-8">
                                   <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
                                     isSleekTheme ? 'bg-slate-900/80 text-slate-350 border-slate-800/50' : 'bg-slate-50 text-slate-400 border-gray-100'
                                   }`}>
@@ -1073,6 +1320,7 @@ export default function App() {
                       onAddFile={handleAddFile}
                       onAddNote={(content, author) => handleAddNote(currentJob!.id, content, author)}
                       isSleekTheme={isSleekTheme}
+                      hideStageTrack={statusFilter === 'Archive'}
                     />
 
                     <div className="grid grid-cols-1 gap-6">
@@ -1083,6 +1331,7 @@ export default function App() {
                           onToggleTask={handleToggleTask}
                           onAddTask={(name, stage) => handleAddTask(currentJob!.id, name, stage)}
                           onUpdateStatus={(newStatus) => handleUpdateJobStatus(currentJob!.id, newStatus)}
+                          hideStageTrack={statusFilter === 'Archive'}
                         />
                       )}
 
@@ -1152,7 +1401,6 @@ export default function App() {
               >
                 <SettingsTab
                   isSleekTheme={isSleekTheme}
-                  setIsSleekTheme={setIsSleekTheme}
                   userRole={userRole}
                   setUserRole={setUserRole}
                   currentUser={currentUser}
