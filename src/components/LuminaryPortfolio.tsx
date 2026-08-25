@@ -30,13 +30,6 @@ import {
   Smartphone,
   WifiOff
 } from 'lucide-react';
-import { 
-  getSevenDemoClients, 
-  getSevenDemoTasks, 
-  getSevenDemoFinancials, 
-  getSevenDemoFiles, 
-  getSevenDemoNotes 
-} from '../demoSeeder';
 
 interface NicheDetail {
   id: string;
@@ -56,12 +49,11 @@ interface NicheDetail {
 }
 
 interface LuminaryPortfolioProps {
-  onSeedDemoData?: (jobs: any[], tasks: any[], financials: any[], files: any[], notes: any[]) => void;
   onResetCleanState?: () => void;
   currentJobsCount?: number;
 }
 
-export default function LuminaryPortfolio({ onSeedDemoData, onResetCleanState, currentJobsCount = 0 }: LuminaryPortfolioProps) {
+export default function LuminaryPortfolio({ onResetCleanState, currentJobsCount = 0 }: LuminaryPortfolioProps) {
   const [activeNiche, setActiveNiche] = useState<string>('manufacturing');
   const [activePackage, setActivePackage] = useState<number>(1);
   const [customClientName, setCustomClientName] = useState<string>('');
@@ -753,27 +745,6 @@ export default function LuminaryPortfolio({ onSeedDemoData, onResetCleanState, c
             {/* Sandbox triggers */}
             <div className="space-y-2.5 pt-3 border-t border-slate-800/40">
               <button
-                id="seed-demo-data-btn"
-                onClick={() => {
-                  if (onSeedDemoData) {
-                    onSeedDemoData(
-                      getSevenDemoClients(),
-                      getSevenDemoTasks(),
-                      getSevenDemoFinancials(),
-                      getSevenDemoFiles(),
-                      getSevenDemoNotes()
-                    );
-                    setDbFeedback('demo');
-                    setTimeout(() => setDbFeedback(null), 3000);
-                  }
-                }}
-                className="w-full flex items-center justify-center gap-2 text-xs bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 px-4 rounded-xl cursor-pointer font-bold transition-all active:scale-95 select-none"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Seed 7-Client Premium Demo DB
-              </button>
-
-              <button
                 id="reset-buildcore-btn"
                 onClick={() => {
                   if (onResetCleanState) {
@@ -796,21 +767,15 @@ export default function LuminaryPortfolio({ onSeedDemoData, onResetCleanState, c
                   initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className={`p-3 rounded-xl border text-xs leading-normal flex items-start gap-2 ${
-                    dbFeedback === 'demo'
-                      ? 'bg-indigo-950/45 border-indigo-900/40 text-indigo-200'
-                      : 'bg-emerald-950/45 border-emerald-900/40 text-emerald-200'
-                  }`}
+                  className="p-3 rounded-xl border text-xs leading-normal flex items-start gap-2 bg-emerald-950/45 border-emerald-900/40 text-emerald-200"
                 >
-                  <CheckCircle className={`h-4 w-4 shrink-0 mt-0.5 ${dbFeedback === 'demo' ? 'text-indigo-400' : 'text-emerald-400'}`} />
+                  <CheckCircle className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
                   <div>
                     <span className="font-extrabold block">
-                      {dbFeedback === 'demo' ? '✓ Premium Demo Seeded' : '✓ Base Resetted'}
+                      ✓ Base Resetted
                     </span>
                     <p className="text-[10px] text-slate-350 mt-0.5 leading-snug">
-                      {dbFeedback === 'demo' 
-                        ? 'Exactly 7 mock clients generated with specific materials, ledger expenses, and task lists.' 
-                        : 'Web Database wiped. Pristine templates ready for new client measurements.'}
+                      Web Database wiped. Pristine templates ready for new client measurements.
                     </p>
                   </div>
                 </motion.div>
