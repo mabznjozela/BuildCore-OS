@@ -36,7 +36,8 @@ import {
   Target,
   ShieldCheck,
   ChevronDown,
-  Save
+  Save,
+  Trash2
 } from 'lucide-react';
 
 interface CommandCentreProps {
@@ -52,6 +53,7 @@ interface CommandCentreProps {
   onAddTransaction: (newTx: Omit<FinancialRecord, 'id' | 'date'>) => void;
   onAddFile: (newFile: Omit<VaultFile, 'id' | 'uploadedAt'>) => void;
   onAddNote: (content: string, author: string) => void;
+  onDeleteJob: (jobId: string) => void;
   isSleekTheme?: boolean;
   hideStageTrack?: boolean;
 }
@@ -68,14 +70,15 @@ export default function CommandCentre({
   onAddTransaction,
   onAddFile,
   onAddNote,
+  onDeleteJob,
   hideStageTrack = false
 }: CommandCentreProps) {
-  
+
   // Local states for editing nextAction
   const [nextAction, setNextAction] = useState<string>(job.nextAction || '');
-  
+
   // Modal states for Quick Actions
-  const [activeModal, setActiveModal] = useState<'client' | 'note' | 'image' | 'payment' | null>(null);
+  const [activeModal, setActiveModal] = useState<'client' | 'note' | 'image' | 'payment' | 'delete' | null>(null);
   
   // Client Passport edit form states
   const [isEditingClient, setIsEditingClient] = useState<boolean>(false);
@@ -244,6 +247,14 @@ export default function CommandCentre({
          ======================================================== */}
       <div className="flex items-center justify-end flex-wrap gap-4 border-b border-dashed border-slate-800/10 pb-4">
         <div className="flex items-center gap-2">
+          <button
+            id="cmd-delete-job-btn"
+            title="Delete client"
+            onClick={() => setActiveModal('delete')}
+            className="p-1.5 rounded-lg border cursor-pointer transition bg-white border-gray-200 text-[#dc2626] hover:bg-red-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
           <span className="text-[10px] font-mono font-bold px-3 py-1.5 rounded-full border bg-slate-100 border-slate-200 text-slate-500">
             PASSPORT: {job.id}
           </span>
@@ -1097,6 +1108,48 @@ export default function CommandCentre({
                     </button>
                   </div>
                 </form>
+              )}
+
+              {/* MODAL CASE 5: DELETE CLIENT CONFIRMATION */}
+              {activeModal === 'delete' && (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between pb-3 border-b border-dashed border-slate-800/15">
+                    <h3 className="text-xs font-bold tracking-wider uppercase font-mono text-slate-400 flex items-center gap-1.5">
+                      <Trash2 className="h-4 w-4 text-[#dc2626]" /> Delete Client Passport
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="text-xs font-bold text-rose-500 hover:text-rose-400 uppercase font-mono active:scale-95 p-1 cursor-pointer"
+                    >
+                      ✕ Cancel
+                    </button>
+                  </div>
+
+                  <p className="text-sm text-slate-700 leading-relaxed">
+                    Delete <span className="font-extrabold">{job.clientName}</span>? This will move them to Archive, and they can be permanently erased from there.
+                  </p>
+
+                  <div className="flex gap-2 justify-end pt-4 border-t border-slate-850">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="text-xs font-bold px-4 py-2.5 rounded-xl cursor-pointer transition-all bg-slate-100 hover:bg-slate-150 text-slate-650"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteJob(job.id);
+                        setActiveModal(null);
+                      }}
+                      className="bg-[#dc2626] hover:bg-red-700 text-white text-xs font-black uppercase px-5 py-2.5 rounded-xl transition-all shadow-md shadow-red-950/20 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" /> Delete
+                    </button>
+                  </div>
+                </div>
               )}
 
             </motion.div>

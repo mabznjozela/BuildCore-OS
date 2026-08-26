@@ -1319,6 +1319,7 @@ export default function App() {
                       onAddTransaction={handleAddTransaction}
                       onAddFile={handleAddFile}
                       onAddNote={(content, author) => handleAddNote(currentJob!.id, content, author)}
+                      onDeleteJob={handleDeleteJob}
                       isSleekTheme={isSleekTheme}
                       hideStageTrack={statusFilter === 'Archive'}
                     />
